@@ -126,7 +126,7 @@ test('notes_read numbers lines, slices ranges, and reports truncation', async ()
   const slice = await definition.execute({ id: 7, offset: 2, limit: 2 }, exec())
   assert.deepEqual(slice.lines, [{ number: 2, text: 'l2' }, { number: 3, text: 'l3' }])
   assert.equal(slice.truncated, true)
-  assert.match(text(definition, slice), /lines 2-3 of 5\)\n\n2→l2\n3→l3\n\(truncated; call notes_read with offset 4/)
+  assert.match(text(definition, slice), /lines 2-3 of 5\)\n\n2: l2\n3: l3\n\(truncated; call notes_read with offset 4/)
 
   const beyond = await definition.execute({ id: 7, offset: 9 }, exec())
   assert.deepEqual(beyond.lines, [])

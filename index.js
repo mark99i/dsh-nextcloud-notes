@@ -373,7 +373,7 @@ export async function apply(ctx, config = {}) {
         const range = value?.totalLines > 0
           ? `, lines ${value?.offset}-${Number(value?.offset ?? 0) + rows.length - 1} of ${value?.totalLines}`
           : ''
-        const body = rows.map((line) => `${line.number}→${line.text}`).join('\n')
+        const body = rows.map((line) => `${line.number}: ${line.text}`).join('\n')
         const tail = value?.truncated === true
           ? `\n(truncated; call notes_read with offset ${Number(value?.offset ?? 0) + rows.length} for the next lines)`
           : ''
