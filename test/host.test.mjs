@@ -93,19 +93,28 @@ test('unconfigured: every tool fails with setup guidance', async () => {
   await disposer()
 })
 
-test('notes_list maps the collection and renders the table', async () => {
+test('notes_list maps the collection, filters categories, and renders the table', async () => {
   script.push({ match: (url) => url === `${API}?exclude=content`, ...json(200, [
     { id: 1, title: 'alpha', etag: 'e1', modified: 1796000000 },
-    { id: 2, title: 'beta', etag: 'e2', modified: 0 },
+    { id: 2, title: 'beta', etag: 'e2', modified: 0, category: 'Работа' },
+    { id: 3, title: 'gamma', etag: 'e3', category: '' },
   ]) })
   const { world, disposer } = await mount()
   const definition = tool(world, 'notes_list')
   const value = await definition.execute({}, exec())
-  assert.equal(value.count, 2)
+  assert.equal(value.count, 3)
   assert.equal(value.notes[0].id, 1)
   assert.equal(value.notes[0].modified, new Date(1796000000 * 1000).toISOString())
   assert.equal(value.notes[1].modified, undefined)
-  assert.match(text(definition, value), /^#id\ttitle\tmodified\n1\talpha\t/)
+  assert.match(text(definition, value), /^#id\ttitle\tmodified\n1\talpha\t.*\n2\tbeta \(Работа\)\n3\tgamma/)
+
+  const work = await definition.execute({ category: 'Работа' }, exec())
+  assert.equal(work.count, 1)
+  assert.equal(work.notes[0].id, 2)
+
+  const root = await definition.execute({ category: '' }, exec())
+  assert.equal(root.count, 2)
+  assert.deepEqual(root.notes.map((note) => note.id), [1, 3])
   await disposer()
 })
 
@@ -144,33 +153,39 @@ test('notes_read maps a missing note to a clear 404 error', async () => {
   await disposer()
 })
 
-test('notes_write create: unique title posts, duplicate title is refused', async () => {
+test('notes_write create: unique title posts, duplicate title in the same category is refused', async () => {
   script.push({ match: (url) => url === `${API}?exclude=content`, ...json(200, [
     { id: 1, title: 'existing', etag: 'e1' },
+    { id: 2, title: 'existing', etag: 'e2', category: 'Работа' },
   ]) })
   script.push({ match: (url, init) => url === API && init.method === 'POST', ...json(200, {
-    id: 9, title: 'fresh', etag: 'e9', modified: 1796000000,
+    id: 9, title: 'fresh', etag: 'e9', modified: 1796000000, category: 'Работа',
   }) })
   const { world, disposer } = await mount()
   const definition = tool(world, 'notes_write')
 
   await assert.rejects(
     definition.execute({ title: 'existing', content: 'x' }, exec()),
-    /a note titled "existing" already exists \(#1\): to update it, pass id 1 with the etag from notes_read/,
+    /a note titled "existing" already exists in the root category \(#1\): to update it, pass id 1 with the etag from notes_read/,
   )
   assert.equal(calls.filter((call) => call.init.method === 'POST').length, 0)
 
-  const created = await definition.execute({ title: 'fresh', content: 'body' }, exec())
+  // The same title in a different category is allowed.
+  const created = await definition.execute({ title: 'fresh', content: 'body', category: 'Работа' }, exec())
   assert.equal(created.created, true)
   assert.equal(created.id, 9)
+  assert.equal(created.category, 'Работа')
   const post = calls.find((call) => call.init.method === 'POST')
-  assert.deepEqual(JSON.parse(post.init.body), { title: 'fresh', content: 'body' })
+  assert.deepEqual(JSON.parse(post.init.body), { title: 'fresh', content: 'body', category: 'Работа' })
 
   await assert.rejects(definition.execute({ content: 'x' }, exec()), /creating a note requires "title"/)
   await disposer()
 })
 
 test('notes_write update: etag required, sent as If-Match, 412 maps to conflict', async () => {
+  script.push({ match: (url) => url === `${API}?exclude=content`, ...json(200, [
+    { id: 9, title: 't', etag: 'e0' },
+  ]) })
   script.push({ match: (url, init) => url === `${API}/9` && init.method === 'PUT', ...json(200, {
     id: 9, title: 't', etag: 'e2', modified: 1796000000,
   }) })
@@ -189,11 +204,42 @@ test('notes_write update: etag required, sent as If-Match, 412 maps to conflict'
   assert.equal(put.init.headers['If-Match'], '"e1"')
 
   script.length = 0
+  script.push({ match: (url) => url === `${API}?exclude=content`, ...json(200, [
+    { id: 9, title: 't', etag: 'e0' },
+  ]) })
   script.push({ match: (url, init) => url === `${API}/9` && init.method === 'PUT', ...json(412, {}) })
   await assert.rejects(
     definition.execute({ id: 9, content: 'x', etag: 'e1' }, exec()),
     /note 9 changed since it was read \(HTTP 412\)/,
   )
+  await disposer()
+})
+
+test('notes_write rename: a duplicate title in the target category is refused, another category is allowed', async () => {
+  script.push({ match: (url) => url === `${API}?exclude=content`, ...json(200, [
+    { id: 9, title: 'old', etag: 'e0' },
+    { id: 5, title: 'taken', etag: 'e5' },
+    { id: 6, title: 'taken', etag: 'e6', category: 'Работа' },
+  ]) })
+  script.push({ match: (url, init) => url === `${API}/9` && init.method === 'PUT', ...json(200, {
+    id: 9, title: 'new', etag: 'e1', modified: 1796000000, category: 'Работа',
+  }) })
+  const { world, disposer } = await mount()
+  const definition = tool(world, 'notes_write')
+
+  await assert.rejects(
+    definition.execute({ id: 9, etag: 'e0', title: 'taken', content: 'x' }, exec()),
+    /a note titled "taken" already exists in the root category \(#5\): renaming note 9 to a duplicate is refused/,
+  )
+  assert.equal(calls.filter((call) => call.init.method === 'PUT').length, 0)
+
+  // Renaming into a category where the title is free is allowed, and the
+  // category move rides the same update.
+  const moved = await definition.execute({ id: 9, etag: 'e0', title: 'new', category: 'Работа', content: 'x' }, exec())
+  assert.equal(moved.created, false)
+  assert.equal(moved.category, 'Работа')
+  const put = calls.find((call) => call.init.method === 'PUT')
+  assert.deepEqual(JSON.parse(put.init.body), { content: 'x', title: 'new', category: 'Работа' })
   await disposer()
 })
 
@@ -205,8 +251,8 @@ test('notes_write replaceLines swaps a line block and validates the range', asyn
   const definition = tool(world, 'notes_write')
 
   const value = await definition.execute({ id: 9, etag: 'cur', replaceLines: '2-3', content: 'TWO\nAND A HALF\nTHREE' }, exec())
-  assert.deepEqual(value.linesReplaced, { from: 2, to: 3 })
-  assert.match(text(definition, value), /lines 2-3 replaced/)
+  assert.deepEqual(value.linesReplaced, { from: 2, to: 3, withLines: 3, delta: 1, totalLines: 5 })
+  assert.match(text(definition, value), /lines 2-3 replaced with 3 lines, later line numbers shift by \+1; the note now has 5 lines/)
   const put = calls.find((call) => call.init.method === 'PUT')
   assert.equal(JSON.parse(put.init.body).content, 'one\nTWO\nAND A HALF\nTHREE\nfour')
 
@@ -236,7 +282,7 @@ test('notes_search matches titles and content lines, renders the table', async (
 
   const value = await definition.execute({ query: 'BEETS' }, exec())
   assert.equal(value.count, 2)
-  assert.deepEqual(value.results[0], { id: 1, title: 'Recipe', etag: 'e1', modified: undefined, titleMatch: false, lines: [1, 3], linesTotal: 2 })
+  assert.deepEqual(value.results[0], { id: 1, title: 'Recipe', category: '', etag: 'e1', modified: undefined, titleMatch: false, lines: [1, 3], linesTotal: 2 })
   assert.equal(value.results[1].titleMatch, true)
   assert.match(text(definition, value), /^#id\ttitle\tmatch\n#1\tRecipe\tlines 1, 3\n#2\tbeets everywhere\ttitle$/)
 

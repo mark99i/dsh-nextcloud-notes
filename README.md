@@ -5,15 +5,18 @@ the [Nextcloud Notes app API](https://github.com/nextcloud/notes), plus a
 per-session availability switch in the model menu and a `/notes`
 command.
 
-- `notes_list` — id, title, etag, and modified time of every note.
+- `notes_list` — id, title (with category), etag, and modified time of
+  every note; `category` filters one category ("" for the root).
 - `notes_read` — one note's line-numbered Markdown content and etag, by
   id, with optional `offset`/`limit` line ranges (notes_search reports
   matching line numbers).
-- `notes_write` — create a note (creation fails on a duplicate title),
-  or update one with the etag from a previous `notes_read` (a stale etag
-  fails with a conflict instead of overwriting a parallel change); either
-  the full new content, or `replaceLines: "5"` / `"5-7"` to replace just
-  those lines; an optional title renames the note.
+- `notes_write` — create a note (creation fails on a duplicate title in
+  the same category), or update one with the etag from a previous
+  `notes_read` (a stale etag fails with a conflict instead of overwriting
+  a parallel change; a rename to a taken title is refused); either the
+  full new content, or `replaceLines: "5"` / `"5-7"` to replace just
+  those lines; optional `title` renames and `category` moves the note
+  (categories are the account folders; a title may repeat across them).
 - `notes_search` — client-side substring search over titles and content
   (the server query filter proved unreliable); returns ids, titles, and
   the line numbers where the query occurs.

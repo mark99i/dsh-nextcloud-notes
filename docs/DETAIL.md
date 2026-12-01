@@ -5,16 +5,19 @@ app API, plus a per-session availability switch.
 
 ## What it does
 
-- **`notes_list`** — every note's id, title, etag, and last-modified time
-  (content omitted; capped at 500 notes with a truncation flag).
+- **`notes_list`** — every note's id, title (with category), etag, and
+  last-modified time (content omitted; capped at 500 notes with a
+  truncation flag); `category` filters one category ("" for the root).
 - **`notes_read`** — one note's line-numbered Markdown content, title,
   etag, and modified time, by numeric id, with optional `offset`/`limit`
   line ranges (default 2000 lines; notes_search reports matching line
   numbers).
-- **`notes_write`** — create a note (no id: title + content; a
-  duplicate title is refused with the existing note's id) or update one
-  (id + the etag from a previous `notes_read` of it, an optional title
-  renames in the same update). An update passes either the full new
+- **`notes_write`** — create a note (no id: title + content; a duplicate
+  title in the same category is refused with the existing note's id) or
+  update one (id + the etag from a previous `notes_read` of it; an
+  optional title renames — refused when another note holds that title in
+  the target category — and an optional category moves the note; the same
+  title may repeat across categories). An update passes either the full new
   content or `replaceLines` (`"5"` or `"5-7"`, the 1-based lines
   reported by `notes_read`/`notes_search`) to replace just that line or
   block. A stale etag fails with HTTP 412 and a conflict message, so a

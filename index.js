@@ -260,9 +260,13 @@ export async function apply(ctx, config = {}) {
   const summaryOf = (note) => ({
     id: note?.id,
     title: typeof note?.title === 'string' ? note.title : '',
+    category: categoryOf(note),
     etag: typeof note?.etag === 'string' ? note.etag : undefined,
     modified: isoOf(note?.modified),
   })
+
+  /** A note's category, normalized: '' is the root category. */
+  const categoryOf = (note) => typeof note?.category === 'string' ? note.category.trim() : ''
 
   /** 1-based numbers of the content lines containing the query; capped at 20, `total` uncapped. */
   const matchLinesOf = (content, query) => {
@@ -291,8 +295,14 @@ export async function apply(ctx, config = {}) {
 
   toolDisposers[0] = ctx.tools.register({
     name: 'notes_list',
-    description: 'List every note in the configured Nextcloud Notes account: id, title, etag, and last-modified time. All notes are Markdown. Use notes_read with an id to get the content, or notes_search to find notes by text.',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    description: 'List notes in the configured Nextcloud Notes account: id, title (with its category, when set), etag, and last-modified time. All notes are Markdown. Categories are the account folders; pass category to list only that category ("" for the root). Use notes_read with an id to get the content, or notes_search to find notes by text.',
+    parameters: {
+      type: 'object',
+      properties: {
+        category: { type: 'string', description: 'list only this category ("" for uncategorized notes); omit to list every category' },
+      },
+      additionalProperties: false,
+    },
     output: {
       schema: {
         type: 'object',
@@ -307,7 +317,8 @@ export async function apply(ctx, config = {}) {
       render: textRender((value) => {
         const lines = ['#id\ttitle\tmodified']
         for (const note of value?.notes ?? []) {
-          lines.push(`${note.id}\t${note.title}${note.modified === undefined ? '' : `\t${note.modified}`}`)
+          const label = note.category !== '' && note.category !== undefined ? `${note.title} (${note.category})` : note.title
+          lines.push(`${note.id}\t${label}${note.modified === undefined ? '' : `\t${note.modified}`}`)
         }
         if (value?.truncated === true) lines.push('(list truncated at 500 notes)')
         return lines.join('\n')
@@ -316,8 +327,10 @@ export async function apply(ctx, config = {}) {
     timeoutMs: 30000,
     isConcurrencySafe: () => true,
     execute: async (args, exec) => {
+      const category = typeof args?.category === 'string' ? args.category.trim() : undefined
       const notes = await request('?exclude=content', { method: 'GET' }, exec.signal)
-      const list = Array.isArray(notes) ? notes : []
+      const all = Array.isArray(notes) ? notes : []
+      const list = category === undefined ? all : all.filter((note) => categoryOf(note) === category)
       const capped = list.slice(0, 500)
       return {
         notes: capped.map(summaryOf),
@@ -346,6 +359,7 @@ export async function apply(ctx, config = {}) {
         properties: {
           id: { type: 'integer' },
           title: { type: 'string' },
+          category: { type: 'string' },
           etag: { type: 'string' },
           modified: { type: 'string' },
           offset: { type: 'integer' },
@@ -369,6 +383,7 @@ export async function apply(ctx, config = {}) {
       },
       render: textRender((value) => {
         const etag = typeof value?.etag === 'string' && value.etag !== '' ? `, etag ${value.etag}` : ''
+        const category = typeof value?.category === 'string' && value.category !== '' ? `, category ${value.category}` : ''
         const rows = value?.lines ?? []
         const range = value?.totalLines > 0
           ? `, lines ${value?.offset}-${Number(value?.offset ?? 0) + rows.length - 1} of ${value?.totalLines}`
@@ -377,7 +392,7 @@ export async function apply(ctx, config = {}) {
         const tail = value?.truncated === true
           ? `\n(truncated; call notes_read with offset ${Number(value?.offset ?? 0) + rows.length} for the next lines)`
           : ''
-        return `# ${value?.title ?? ''} (id ${value?.id}${etag}${range})\n\n${body}${tail}`
+        return `# ${value?.title ?? ''} (id ${value?.id}${category}${etag}${range})\n\n${body}${tail}`
       }),
     },
     timeoutMs: 30000,
@@ -395,6 +410,7 @@ export async function apply(ctx, config = {}) {
       return {
         id: note?.id ?? id,
         title: typeof note?.title === 'string' ? note.title : '',
+        category: categoryOf(note),
         etag: typeof note?.etag === 'string' ? note.etag : undefined,
         modified: isoOf(note?.modified),
         offset: start,
@@ -407,7 +423,7 @@ export async function apply(ctx, config = {}) {
 
   toolDisposers[2] = ctx.tools.register({
     name: 'notes_write',
-    description: 'Create or update a note. All notes are Markdown. Without id: creates a new note from title and content; creation fails if a note with the same title already exists. With id: updates that note and requires the etag from a previous notes_read of it — the update fails with a conflict if the note changed since it was read. An update either passes the full new content, or passes replaceLines ("5" or "5-7", the 1-based lines reported by notes_read/notes_search) to replace just those lines with content (a multi-line content replaces the whole block). An optional title renames the note in the same update.',
+    description: 'Create or update a note. All notes are Markdown. Without id: creates a new note from title and content; creation fails if a note with the same title already exists in the same category. With id: updates that note and requires the etag from a previous notes_read of it — the update fails with a conflict if the note changed since it was read, and a rename is refused if another note already holds that title in the target category. An update either passes the full new content, or passes replaceLines ("5" or "5-7", the 1-based lines reported by notes_read/notes_search) to replace just those lines with content (a multi-line content replaces the whole block). A replacement whose line count differs from the range shifts every later line; the result reports the new line count and the shift, so later edits can adjust line numbers without re-reading. An optional title renames and an optional category moves the note in the same update; the same title in a different category is allowed.',
     parameters: {
       type: 'object',
       properties: {
@@ -416,6 +432,7 @@ export async function apply(ctx, config = {}) {
         id: { type: 'integer', description: 'note id to update; omit to create a new note' },
         etag: { type: 'string', description: 'etag from the notes_read of this note; required when id is present' },
         replaceLines: { type: 'string', description: 'update only these lines: "N" or "N-M" (1-based, inclusive); content replaces that line or block' },
+        category: { type: 'string', description: 'category (folder) of the note: set on create, changed on update ("" moves to the root); two notes may share a title across different categories' },
       },
       required: ['content'],
       additionalProperties: false,
@@ -427,6 +444,7 @@ export async function apply(ctx, config = {}) {
           created: { type: 'boolean' },
           id: { type: 'integer' },
           title: { type: 'string' },
+          category: { type: 'string' },
           etag: { type: 'string' },
           modified: { type: 'string' },
           linesReplaced: {
@@ -434,16 +452,26 @@ export async function apply(ctx, config = {}) {
             properties: {
               from: { type: 'integer' },
               to: { type: 'integer' },
+              withLines: { type: 'integer' },
+              delta: { type: 'integer' },
+              totalLines: { type: 'integer' },
             },
-            required: ['from', 'to'],
+            required: ['from', 'to', 'withLines', 'delta', 'totalLines'],
             additionalProperties: false,
           },
         },
         required: ['id', 'title'],
         additionalProperties: false,
       },
-      render: textRender((value) =>
-        `note ${value?.created === true ? 'created' : 'updated'}: #${value?.id} "${value?.title}"${value?.linesReplaced !== undefined ? ` (lines ${value.linesReplaced.from}-${value.linesReplaced.to} replaced)` : ''} (etag ${value?.etag ?? 'n/a'})`),
+      render: textRender((value) => {
+        const replaced = value?.linesReplaced
+        const shiftNote = replaced === undefined
+          ? ''
+          : replaced.delta === 0
+            ? ` (lines ${replaced.from}-${replaced.to} replaced)`
+            : ` (lines ${replaced.from}-${replaced.to} replaced with ${replaced.withLines} lines${replaced.delta > 0 ? `, later line numbers shift by +${replaced.delta}` : `, later line numbers shift by ${replaced.delta}`}; the note now has ${replaced.totalLines} lines)`
+        return `note ${value?.created === true ? 'created' : 'updated'}: #${value?.id} "${value?.title}"${shiftNote} (etag ${value?.etag ?? 'n/a'})`
+      }),
     },
     timeoutMs: 30000,
     isConcurrencySafe: () => false,
@@ -454,25 +482,30 @@ export async function apply(ctx, config = {}) {
       const etag = typeof args?.etag === 'string' && args.etag.trim() !== '' ? args.etag.trim() : undefined
       const id = args?.id === undefined ? undefined : normalizeId(args.id)
       const replaceRaw = typeof args?.replaceLines === 'string' ? args.replaceLines.trim() : ''
+      const categoryProvided = typeof args?.category === 'string'
+      const categoryArg = categoryProvided ? args.category.trim() : undefined
       if (replaceRaw !== '' && id === undefined) {
         throw new Error('"replaceLines" applies to an existing note: pass "id" (and its "etag") with it')
       }
       if (id === undefined) {
         if (title === undefined) throw new Error('creating a note requires "title"')
+        const category = categoryArg ?? ''
         const existing = await request('?exclude=content', { method: 'GET' }, exec.signal)
-        const clash = (Array.isArray(existing) ? existing : []).find((note) => note?.title === title)
+        const clash = (Array.isArray(existing) ? existing : []).find((note) =>
+          note?.title === title && categoryOf(note) === category)
         if (clash !== undefined) {
-          throw new Error(`a note titled "${title}" already exists (#${clash.id}): to update it, pass id ${clash.id} with the etag from notes_read; otherwise choose another title`)
+          throw new Error(`a note titled "${title}" already exists in ${category === '' ? 'the root category' : `category "${category}"`} (#${clash.id}): to update it, pass id ${clash.id} with the etag from notes_read; otherwise choose another title or category`)
         }
         const note = await request('', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title, content }),
+          body: JSON.stringify({ title, content, ...(category !== '' ? { category } : {}) }),
         }, exec.signal)
         return {
           created: true,
           id: note?.id,
           title: typeof note?.title === 'string' ? note.title : title,
+          category: categoryOf(note),
           etag: typeof note?.etag === 'string' ? note.etag : undefined,
           modified: isoOf(note?.modified),
         }
@@ -480,7 +513,10 @@ export async function apply(ctx, config = {}) {
       if (etag === undefined) {
         throw new Error(`updating note ${id} requires "etag": call notes_read for that note first and pass its etag, so a parallel change is never overwritten silently`)
       }
-      let body = { ...(title !== undefined ? { title } : {}) }
+      let body = {
+        ...(title !== undefined ? { title } : {}),
+        ...(categoryProvided ? { category: categoryArg } : {}),
+      }
       let linesReplaced = undefined
       if (replaceRaw === '') {
         body = { content, ...body }
@@ -496,9 +532,29 @@ export async function apply(ctx, config = {}) {
         if (to > all.length) {
           throw new Error(`note ${id} has ${all.length} line${all.length === 1 ? '' : 's'}: cannot replace lines ${from}-${to}; call notes_read for the current line numbers`)
         }
-        const next = [...all.slice(0, from - 1), ...content.split('\n'), ...all.slice(to)]
+        const replacement = content.split('\n')
+        const next = [...all.slice(0, from - 1), ...replacement, ...all.slice(to)]
         body = { content: next.join('\n'), ...body }
-        linesReplaced = { from, to }
+        linesReplaced = {
+          from,
+          to,
+          withLines: replacement.length,
+          delta: next.length - all.length,
+          totalLines: next.length,
+        }
+      }
+      // Rename guard: another note already holding this title in the
+      // target category would silently duplicate it.
+      if (title !== undefined) {
+        const listing = await request('?exclude=content', { method: 'GET' }, exec.signal)
+        const notes = Array.isArray(listing) ? listing : []
+        const self = notes.find((note) => note?.id === id)
+        const targetCategory = categoryProvided ? categoryArg : (self !== undefined ? categoryOf(self) : '')
+        const clash = notes.find((note) =>
+          note?.id !== id && note?.title === title && categoryOf(note) === targetCategory)
+        if (clash !== undefined) {
+          throw new Error(`a note titled "${title}" already exists in ${targetCategory === '' ? 'the root category' : `category "${targetCategory}"`} (#${clash.id}): renaming note ${id} to a duplicate is refused; choose another title or category`)
+        }
       }
       const note = await request(`/${id}`, {
         method: 'PUT',
@@ -512,6 +568,7 @@ export async function apply(ctx, config = {}) {
         created: false,
         id: note?.id ?? id,
         title: typeof note?.title === 'string' ? note.title : (title ?? ''),
+        category: categoryOf(note),
         etag: typeof note?.etag === 'string' ? note.etag : undefined,
         modified: isoOf(note?.modified),
         ...(linesReplaced === undefined ? {} : { linesReplaced }),
@@ -549,7 +606,8 @@ export async function apply(ctx, config = {}) {
           const where = row.titleMatch === true
             ? 'title'
             : `lines ${Array.isArray(row.lines) ? row.lines.join(', ') : ''}${row.linesTotal > row.lines.length ? ` (+${row.linesTotal - row.lines.length} more)` : ''}`
-          lines.push(`#${row.id}\t${row.title}\t${where}`)
+          const label = row.category !== '' && row.category !== undefined ? `${row.title} (${row.category})` : row.title
+          lines.push(`#${row.id}\t${label}\t${where}`)
         }
         if (value?.truncated === true) lines.push('(results truncated at 50 notes)')
         return lines.join('\n')

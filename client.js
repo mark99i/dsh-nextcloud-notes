@@ -192,6 +192,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'dsh-notes-thumb' })))
     }
 
+
     return {
       inject: ['locale', 'remote', 'remote.commands', 'slots'],
       apply(ctx) {

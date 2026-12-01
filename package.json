@@ -1,6 +1,6 @@
 {
   "name": "dsh-nextcloud-notes",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "Nextcloud Notes tools for DeepSeek Harness: notes_list, notes_read, notes_write, notes_search, and notes_remove over the Nextcloud Notes app API, with a per-session model-menu switch and a /notes command",
   "license": "MIT",
