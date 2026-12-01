@@ -21,8 +21,8 @@
         "ru": "Заметки Nextcloud"
       },
       "description": {
-        "en": "Notes tools over the Nextcloud Notes app API: notes_list, notes_read (line-numbered, with offset/limit ranges), notes_write (create with a duplicate-title guard, update by etag with full content or a replaceLines block, rename), notes_search (a compact id/title/line-numbers table), and notes_remove (confirmed through the pre-execute ask gate). A per-session \"Notes\" switch in the model menu and a /notes command control availability; notes start hidden (defaultEnabled false) and only the user can enable them. While the account is unconfigured the switch stays off and locked with setup guidance in its info tooltip. The account is set in the plugin config; the password resolves from the host environment through a !!js expression.",
-        "ru": "Инструменты заметок поверх API приложения Nextcloud Notes: notes_list, notes_read (с номерами строк и диапазонами offset/limit), notes_write (создание с защитой от дублей названий, обновление по etag — полным содержимым или блоком replaceLines, переименование), notes_search (компактная таблица id/название/номера строк) и notes_remove (с подтверждением через ask-гейт). Пер-сессионный переключатель «Заметки» в меню модели и команда /notes управляют доступностью; по умолчанию заметки скрыты (defaultEnabled false), включить может только пользователь. Пока аккаунт не настроен, переключатель выключен и заблокирован, а info-тултип подсказывает что заполнить. Аккаунт задаётся в конфиге плагина; пароль резолвится из окружения Host через !!js-выражение."
+        "en": "Notes tools over the Nextcloud Notes app API: notes_list, notes_read (line-numbered, with offset/limit ranges), notes_write (create with a duplicate-title guard, update by etag with full content or a replaceLines block that reports the resulting line shift, rename, category set/move), notes_search (a compact id/title/line-numbers table, plugin-side filtering), and notes_remove (confirmed through the pre-execute ask gate). A per-session \"Notes\" switch in the model menu and a /notes command control availability; notes start hidden (defaultEnabled false) and only the user can enable them. While the account is unconfigured the switch stays off and locked with setup guidance in its info tooltip. The account is set in the plugin config; the password resolves from the host environment through a !!js expression.",
+        "ru": "Инструменты заметок поверх API приложения Nextcloud Notes: notes_list, notes_read (с номерами строк и диапазонами offset/limit), notes_write (создание с защитой от дублей названий, обновление по etag — полным содержимым или блоком replaceLines с отчётом о сдвиге строк, переименование, категории), notes_search (компактная таблица id/название/номера строк, фильтрация на стороне плагина) и notes_remove (с подтверждением через ask-гейт). Пер-сессионный переключатель «Заметки» в меню модели и команда /notes управляют доступностью; по умолчанию заметки скрыты (defaultEnabled false), включить может только пользователь. Пока аккаунт не настроен, переключатель выключен и заблокирован, а info-тултип подсказывает что заполнить. Аккаунт задаётся в конфиге плагина; пароль резолвится из окружения Host через !!js-выражение."
       },
       "icon": "https://raw.githubusercontent.com/mark99i/dsh-nextcloud-notes/main/icon.svg",
       "author": "Mark Smirnov",
@@ -43,6 +43,16 @@
         "sortKeys": {}
       },
       "versions": [
+        {
+          "version": "1.2.0",
+          "publishTimestamp": 1796140526,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/mark99i/dsh-nextcloud-notes",
+            "commit": "ad77da2"
+          },
+          "engines": {}
+        },
         {
           "version": "1.1.0",
           "publishTimestamp": 1796139000,
