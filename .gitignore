@@ -7,3 +7,6 @@ npm-debug.log*
 # OS noise.
 .DS_Store
 Thumbs.db
+# Lockfiles (install_bundle resolves dependencies in the profile).
+package-lock.json
+pnpm-lock.yaml
