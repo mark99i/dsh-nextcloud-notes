@@ -1,0 +1,21 @@
+# dsh-nextcloud-notes bundle: Nextcloud Notes tools with a per-session
+# availability switch. One Host row (the five notes_* tools, the /notes
+# command, and the session projection) and one Client row (the model-menu
+# switch); the loader resolves `.` for the Host and `./client` for the web
+# platform from the same `dsh` manifest section.
+#
+# The row ships unconfigured on purpose: while baseUrl, username, or the
+# password is empty, the switch stays off and locked and /notes refuses to
+# enable. Fill the account in a higher patch layer (for example the
+# profile's cordis.patch.yml), resolving the password from the host
+# environment with a Loader expression so the secret never sits in a file:
+#
+# - id: nextcloud-notes
+#   config:
+#     baseUrl: 'https://nextcloud.example.org'
+#     username: 'notes-user'
+#     defaultEnabled: true
+#     password: !!js "process.env.NOTES_PASSWORD"
+- insert:
+    - id: nextcloud-notes
+      name: 'dsh-nextcloud-notes'

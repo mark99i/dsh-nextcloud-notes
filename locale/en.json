@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Nextcloud notes",
+    "description": "Adds notes_list, notes_read, notes_write, notes_search, and notes_remove tools that work with a Nextcloud Notes account over its API, plus a per-session \"Notes\" switch in the model menu and a /notes command. All notes are Markdown. Notes start hidden in every chat (defaultEnabled false): only the user can enable them, with the switch or /notes on; the model cannot re-enable them itself. Updating a note requires the etag from a previous notes_read, so a parallel change is never overwritten silently; deleting asks the user for confirmation. The account (baseUrl, username) is set in the plugin config and the password resolves from the host environment through a !!js expression, so the secret never sits in a profile file. While the account is unconfigured the switch stays off and locked and cannot be turned on. While the switch is off for a session, the notes tool declarations leave the model request and stop consuming prompt tokens; an explicit choice is pinned to the chat and survives restarts."
+  }
+}

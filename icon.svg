@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <!-- dsh-nextcloud-notes: a bound notebook -->
+  <rect x="7" y="5" width="22" height="26" rx="3" fill="#d8e1ea"/>
+  <rect x="7" y="5" width="5.5" height="26" rx="2.75" fill="#5a6472"/>
+  <rect x="15.5" y="11" width="10.5" height="1.8" rx="0.9" fill="#5a6472"/>
+  <rect x="15.5" y="15.6" width="10.5" height="1.8" rx="0.9" fill="#5a6472"/>
+  <rect x="15.5" y="20.2" width="6.5" height="1.8" rx="0.9" fill="#5a6472"/>
+</svg>

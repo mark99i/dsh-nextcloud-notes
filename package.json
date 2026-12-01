@@ -1,0 +1,49 @@
+{
+  "name": "dsh-nextcloud-notes",
+  "version": "1.1.0",
+  "type": "module",
+  "description": "Nextcloud Notes tools for DeepSeek Harness: notes_list, notes_read, notes_write, notes_search, and notes_remove over the Nextcloud Notes app API, with a per-session model-menu switch and a /notes command",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./projection.js": "./projection.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "projection.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.ru.md",
+    "LICENSE",
+    "market"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-model-selection"
+      ]
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "zod": "^4.6.6"
+  },
+  "scripts": {
+    "test": "node --import=./test/loader.mjs --test test/"
+  }
+}
