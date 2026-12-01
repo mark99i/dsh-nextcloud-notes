@@ -49,7 +49,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/mark99i/dsh-nextcloud-notes",
-            "commit": "HEAD"
+            "commit": "f28743a"
           },
           "engines": {}
         }
